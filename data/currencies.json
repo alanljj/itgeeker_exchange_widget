@@ -1,0 +1,140 @@
+{
+  "USD": {
+    "name": "美元",
+    "name_en": "US Dollar",
+    "symbol": "$",
+    "flag": "usd",
+    "enabled": true
+  },
+  "CNY": {
+    "name": "人民币",
+    "name_en": "Chinese Yuan",
+    "symbol": "¥",
+    "flag": "cny",
+    "enabled": true
+  },
+  "JPY": {
+    "name": "日元",
+    "name_en": "Japanese Yen",
+    "symbol": "¥",
+    "flag": "jpy",
+    "enabled": true
+  },
+  "EUR": {
+    "name": "欧元",
+    "name_en": "Euro",
+    "symbol": "€",
+    "flag": "eur",
+    "enabled": true
+  },
+  "HKD": {
+    "name": "港币",
+    "name_en": "Hong Kong Dollar",
+    "symbol": "HK$",
+    "flag": "hkd",
+    "enabled": true
+  },
+  "KRW": {
+    "name": "韩元",
+    "name_en": "South Korean Won",
+    "symbol": "₩",
+    "flag": "krw",
+    "enabled": true
+  },
+  "AUD": {
+    "name": "澳元",
+    "name_en": "Australian Dollar",
+    "symbol": "A$",
+    "flag": "aud",
+    "enabled": true
+  },
+  "RUB": {
+    "name": "卢布",
+    "name_en": "Russian Ruble",
+    "symbol": "₽",
+    "flag": "rub",
+    "enabled": true
+  },
+  "GBP": {
+    "name": "英镑",
+    "name_en": "British Pound",
+    "symbol": "£",
+    "flag": "gbp",
+    "enabled": true
+  },
+  "CHF": {
+    "name": "瑞士法郎",
+    "name_en": "Swiss Franc",
+    "symbol": "Fr",
+    "flag": "chf",
+    "enabled": true
+  },
+  "CAD": {
+    "name": "加元",
+    "name_en": "Canadian Dollar",
+    "symbol": "C$",
+    "flag": "cad",
+    "enabled": true
+  },
+  "SGD": {
+    "name": "新加坡元",
+    "name_en": "Singapore Dollar",
+    "symbol": "S$",
+    "flag": "sgd",
+    "enabled": true
+  },
+  "MYR": {
+    "name": "马来西亚林吉特",
+    "name_en": "Malaysian Ringgit",
+    "symbol": "RM",
+    "flag": "myr",
+    "enabled": true
+  },
+  "THB": {
+    "name": "泰铢",
+    "name_en": "Thai Baht",
+    "symbol": "฿",
+    "flag": "thb",
+    "enabled": true
+  },
+  "VND": {
+    "name": "越南盾",
+    "name_en": "Vietnamese Dong",
+    "symbol": "₫",
+    "flag": "vnd",
+    "enabled": true
+  },
+  "IDR": {
+    "name": "印尼盾",
+    "name_en": "Indonesian Rupiah",
+    "symbol": "Rp",
+    "flag": "idr",
+    "enabled": true
+  },
+  "PHP": {
+    "name": "菲律宾比索",
+    "name_en": "Philippine Peso",
+    "symbol": "₱",
+    "flag": "php",
+    "enabled": true
+  },
+  "INR": {
+    "name": "印度卢比",
+    "name_en": "Indian Rupee",
+    "symbol": "₹",
+    "flag": "inr",
+    "enabled": true
+  },
+  "TWD": {
+    "name": "新台币",
+    "name_en": "Taiwan Dollar",
+    "symbol": "NT$",
+    "flag": "twd",
+    "enabled": true
+  },
+  "DM": {
+    "name": "德国马克",
+    "symbol": "11",
+    "enabled": true
+  }
+}

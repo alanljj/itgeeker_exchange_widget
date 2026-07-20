@@ -1,0 +1,35 @@
+{
+  "widgets": [
+    {
+      "id": 1,
+      "base": "USD",
+      "target": "CNY",
+      "geometry": {
+        "x": 3042,
+        "y": -991,
+        "w": 338,
+        "h": 222
+      },
+      "on_top": true
+    },
+    {
+      "id": 2,
+      "base": "USD",
+      "target": "EUR",
+      "geometry": {
+        "x": 3044,
+        "y": -762,
+        "w": 338,
+        "h": 205
+      },
+      "on_top": true
+    }
+  ],
+  "global": {
+    "refresh_interval_sec": 60,
+    "font_size": 14,
+    "bg_opacity": 89,
+    "bg_color": "#1E1E1E",
+    "theme": "dark"
+  }
+}
