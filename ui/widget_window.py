@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QSizePolicy,
     QSizeGrip,
+    QApplication,
 )
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 from PySide6.QtGui import QMouseEvent, QFont, QPixmap, QIcon
@@ -20,6 +21,7 @@ from ui.widgets.converter_input import ConverterInput
 from core.rate_fetcher import RateFetcher, calculate_change
 from core.config import load_config, save_config, VERSION, resolve_font_size
 from core.currency_manager import CurrencyManager
+from core.geometry import screen_key, find_screen, native_move_to, DisplayChangeFilter
 from ui.common.style import apply_menu_style, show_about_dialog
 import os
 import sys
@@ -80,10 +82,16 @@ class WidgetWindow(QWidget):
         self._content_autofit = _g.get("window_content_autofit", True)
         self.size_grip = None
 
+        self._restore_timer = QTimer(self)
+        self._restore_timer.setSingleShot(True)
+        self._restore_timer.timeout.connect(self._restore_geometry)
+
         self._init_ui()
         self._load_geometry()
         self._start_refresh()
         self._create_context_menu()
+        self._connect_screen_signals()
+        self._install_display_filter()
         self.setMouseTracking(True)
         self.setMinimumSize(120, 80)
 
@@ -261,23 +269,18 @@ class WidgetWindow(QWidget):
 
     def _load_geometry(self):
         config = load_config()
-        # 恢复保存的位置与大小（不再固定宽度/高度）
         default_w = 260
         default_h = 150
+        saved_geo = None
         if self.widget_id:
             for w in config.get("widgets", []):
                 if w.get("id") == self.widget_id:
-                    geo = w.get("geometry", {})
-                    self.setGeometry(
-                        geo.get("x", 100),
-                        geo.get("y", 100),
-                        geo.get("w", default_w),
-                        geo.get("h", default_h),
-                    )
+                    saved_geo = w.get("geometry", {})
                     self.on_top = w.get("on_top", True)
                     break
-        else:
-            self.resize(default_w, default_h)
+        w = (saved_geo or {}).get("w", default_w) or default_w
+        h = (saved_geo or {}).get("h", default_h) or default_h
+        self.resize(int(w), int(h))
 
         # 根据 on_top 状态修正窗口标志（_init_ui 默认置顶，需按配置调整）
         if not self.on_top:
@@ -285,18 +288,123 @@ class WidgetWindow(QWidget):
             flags &= ~Qt.WindowType.WindowStaysOnTopHint
             self.setWindowFlags(flags)
 
+        # 等操作系统/Qt 完成布局后再恢复位置（防抖），不直接用绝对像素 setGeometry
+        self._schedule_restore(120)
+
+    # ── 多显示器：硬件唯一标识 + 相对比例 + 防抖恢复 + 原生定位 ──
+    def _schedule_restore(self, delay_ms: int = 800):
+        """防抖延迟重新定位（等 OS 完成多屏布局后执行）。"""
+        try:
+            self._restore_timer.start(max(0, int(delay_ms)))
+        except Exception:
+            self._restore_geometry()
+
+    def _read_saved_geometry(self) -> dict:
+        try:
+            config = load_config()
+        except Exception:
+            return {}
+        for w in config.get("widgets", []):
+            if w.get("id") == self.widget_id:
+                return w.get("geometry", {}) or {}
+        return {}
+
+    def _restore_geometry(self):
+        """按唯一标识找目标显示器当前工作区，乘以 relX/relY 还原绝对坐标，原生定位。"""
+        saved = self._read_saved_geometry()
+        if not saved:
+            return
+        app = QApplication.instance()
+        screen = find_screen(app, saved)
+        if screen is not None:
+            avail = screen.availableGeometry()
+        else:
+            avail = self.geometry()
+
+        w = int(saved.get("w", 260) or 260)
+        h = int(saved.get("h", 150) or 150)
+
+        if saved.get("relX") is not None and saved.get("relY") is not None:
+            try:
+                rel_x = float(saved.get("relX", 0.0))
+                rel_y = float(saved.get("relY", 0.0))
+            except (TypeError, ValueError):
+                rel_x = 0.0; rel_y = 0.0
+            x = avail.x() + rel_x * max(1, avail.width())
+            y = avail.y() + rel_y * max(1, avail.height())
+        else:
+            # 旧数据回退：绝对像素
+            x = saved.get("x", avail.x())
+            y = saved.get("y", avail.y())
+
+        # 原生 API 定位，绕过系统边界自动吸附/钳制（不走 SetBounds 类钳制）
+        native_move_to(self, x, y, w, h)
+
+    def _connect_screen_signals(self):
+        app = QApplication.instance()
+        if app is None:
+            return
+        def _cb(*_args):
+            self._schedule_restore(1500)
+        for sig_name in ("screenAdded", "screenRemoved", "primaryScreenChanged"):
+            sig = getattr(app, sig_name, None)
+            if sig is not None:
+                try: sig.connect(_cb)
+                except Exception: pass
+        for screen in app.screens():
+            for sig_name in (
+                "geometryChanged", "availableGeometryChanged", "virtualGeometryChanged",
+                "logicalDotsPerInchChanged", "physicalDotsPerInchChanged",
+            ):
+                sig = getattr(screen, sig_name, None)
+                if sig is not None:
+                    try: sig.connect(_cb)
+                    except Exception: pass
+
+    def _install_display_filter(self):
+        app = QApplication.instance()
+        if app is None:
+            return
+        # 拦截系统消息（休眠唤醒/显示器变化/DPI/会话）+ 防抖
+        self._display_filter = DisplayChangeFilter(self).install(app)
+
     def _save_geometry(self):
         config = load_config()
         widgets = config.get("widgets", [])
 
-        # 保存实际位置与大小
-        geo = {"x": self.x(), "y": self.y(), "w": self.width(), "h": self.height()}
+        app = QApplication.instance()
+        screen = self.screen() or (app.primaryScreen() if app is not None else None)
+        if screen is not None:
+            avail = screen.availableGeometry()
+            screen_name = screen.name()
+            screen_serial = screen.serialNumber()
+            screen_key_str = screen_key(screen)
+            ratio = screen.devicePixelRatio()
+        else:
+            avail = self.geometry(); screen_name = ""; screen_serial = ""; screen_key_str = ""; ratio = 1.0
+
+        gx = self.x(); gy = self.y(); w = max(1, self.width()); h = max(1, self.height())
+        avail_w = max(1, avail.width()); avail_h = max(1, avail.height())
+
+        # 保存“相对比例坐标”，而非绝对像素；并记录硬件唯一标识 + 当前工作区
+        geo = {
+            # 兼容旧字段
+            "x": gx, "y": gy, "w": w, "h": h,
+            # 多屏防漂移
+            "relX": (gx - avail.x()) / avail_w,
+            "relY": (gy - avail.y()) / avail_h,
+            "screen": screen_key_str,
+            "screen_name": screen_name,
+            "screen_serial": screen_serial,
+            "workArea": {"x": avail.x(), "y": avail.y(), "w": avail.width(), "h": avail.height()},
+            "ratio": ratio,
+        }
 
         found = False
-        for w in widgets:
-            if w.get("id") == self.widget_id:
-                w["geometry"] = geo
-                w["on_top"] = self.on_top
+        for wd in widgets:
+            if wd.get("id") == self.widget_id:
+                wd["geometry"] = geo
+                wd["on_top"] = self.on_top
                 found = True
                 break
 
