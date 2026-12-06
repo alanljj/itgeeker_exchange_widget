@@ -1,3 +1,35 @@
+## 🚀 带来哪些新变化 v1.3.7.0 / 2026-12-06
+> 💡 **一句话总结**：本次更新把桌面小工具做成真正的「无边框可缩放、多屏不漂移」浮窗——字号/字重/透明度真正生效，窗口能拖边缩放、贴边吸附、不出屏、跨屏休眠唤醒后自动归位，并改用 uv 管理依赖、每次打包自动保留旧版本 exe。
+
+### ✨ 全新功能
+- **窗口可拖拽缩放** 无边框窗口右下角新增 `QSizeGrip` 缩放把手，可拖拽改变窗口大小；设置 →「窗口可拖拽缩放」可开关。（优先 Qt 原生 `QWindow.startSystemResize`。）
+- **窗口内容自适应大小** 新增设置「窗口内容可自适应大小」，布局 `Expanding`、解除固定高度，随窗口大小自适应；关闭可恢复紧凑固定高度。
+- **窗口贴边吸附** 拖动到任一屏幕工作区边缘 8px 内自动对齐（左/右/上/下，窗口右、下边缘也吸附）。
+- **防止拖出所有屏幕边界** 限制窗口完整落在所有屏幕工作区外包框内；拖到边界外松手自动弹回（`_bounce_back`）。
+- **多显示器防漂移** 采用「硬件唯一标识 + 相对比例坐标 + 延迟防抖恢复」：保存窗口左上角相对当前所在显示器工作区（WorkArea）的归一化 `relX/relY`（不存绝对像素）+ 屏幕唯一 id；恢复时按 id 找目标显示器**当前**工作区再乘回绝对坐标。**显示器休眠唤醒 / 重启 / 改分辨率 / 多屏重排后自动重新定位，不漂移到相邻屏。**
+- **拦截系统消息 + 防抖** 拦截 `WM_DISPLAYCHANGE / WM_DPICHANGED / WM_SETTINGCHANGE / WM_DEVICECHANGE / WM_DWMCOMPOSITIONCHANGED / WM_POWERBROADCAST(恢复) / WM_WTSSESSION_CHANGE(解锁/就绪)` 及 Qt `QScreen` 几何/DPI/屏幕增删信号，`QTimer` 单次延迟（800/1500ms）等操作系统完成多屏布局后再恢复。
+- **原生定位绕过边界自动吸附** Windows 用 Win32 `SetWindowPos`（`SWP_NOSENDCHANGING/SWP_NOACTIVATE/SWP_NOZORDER`），不走框架 `SetBounds` 边界钳制；硬件 id 用 `EnumDisplayDevicesW`；其它平台退化 Qt `move/resize`。
+- **保存真实窗口大小** 不再固定宽度 260；`w=h` 真实像素存取，并附 `screen/screen_name/screen_serial/workArea/ratio`；兼容旧 `x/y` 与无 `relX/relY` 旧数据。
+- **字体大小真正生效** 去掉各控件硬编码 `font-size`/`font-weight`（原 rate label 自带 stylesheet 会覆盖全局），字号/字重由 app 级样式表 + `apply_app_font` + `set_font_size` 控制；字号约束 8~32，主汇率 ≥18px 且 2 倍。
+- **字体粗细** 新增设置「字体粗细」5 档（细体/常规/中等/半粗/粗体）；保存不再整体替换 `global`、不会被清掉。
+- **背景透明度真正生效** 修复只 `replace("rgba(30,30,30,230)")` 导致首次后无效；改正则替换任意 `rgba(30,30,30,N)` + 夹取 30~100 + 兜底注入；可反复调整。
+- **uv 依赖管理** `pyproject.toml` 填入运行时依赖（`PySide6>=6.6.0 / requests>=2.31.0 / aiohttp>=3.9.0 / Pillow>=10.0.0`），`pyinstaller` 放 `[dependency-groups] dev`；提交 `uv.lock`；版本/描述对齐 `1.3.7.0`。
+- **打包保留前一版本 exe** 每次 `pyinstaller build.spec` 前，把已存在 `dist/ITGeekerExchangeWidget[.exe]` **重命名为 `ITGeekerExchangeWidget_v<版本号>[.exe]` 并保留**（不删），再产出新 exe；版本号优先读旧 exe 内嵌 Windows 版本信息 → `version_info.txt` ProductVersion → `core.config.VERSION` → `unknown`；目标已存在追加时间戳；归档失败不阻断。
+- **build.spec 入库** `.gitignore` `*.spec` + `!build.spec`；单文件 exe `ITGeekerExchangeWidget`、`version_info.txt`、`flags/data/resources`、`resources/icon.ico`。
+- **文档** 新增 `docs/`（更新日志/博客/使用手册）；`screenshot.png` → `static/screenshot.png`。
+
+### 🔧 优化与修复
+- **拖动恢复** 恢复原始拖动移动 + 加固；修复 `_apply_adaptive` 与 QSizeGrip 冲突。
+- **`_restoring` 守卫** 恢复期间不回写几何，避免跨屏 DPI 瞬间 re-save 错误屏幕。
+- **配置合并** `_save_settings` 合并保存，保留 `window_resizable/window_content_autofit/font_weight/...` 等既有键。
+- **跨平台** `winreg` 延迟导入；`USERPROFILE` 为空回退 `Path.home()`；非 Windows 不打包 winreg。
+
+### ⚡ 其它
+- 仓库 push 约定 `"..." use quick push`。
+- **提示** `.gitignore` 仍忽略 `*.spec`（`!build.spec` 除外）、`/doc/`、`docs/_build/`，及 `*更新日志*.md/*推广介绍*.md/*使用说明*.md/*免责声明*.md`。
+
+---
+
 ## 🚀 带来哪些新变化 v1.3.6 / 2026-07-26
 > 💡 **一句话总结**：本次更新让汇率信息更方便地常驻桌面，支持多币种、多窗口即时查看与金额换算，并在网络不稳定时尽量保持数据可用。
 

@@ -3,7 +3,7 @@
 # ITGeeker Exchange Widget
 
 ![License: Mulan PSL v2](https://img.shields.io/badge/license-Mulan%20PSL%20v2-blue.svg)
-![Version](https://img.shields.io/badge/version-1.3.6.0-green)
+![Version](https://img.shields.io/badge/version-1.3.7.0-green)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078d4)
 ![Python](https://img.shields.io/badge/python-3.14%2B-blue)
 ![Build](https://img.shields.io/badge/build-no%20CI-lightgrey) `build status / no CI configured`
@@ -23,7 +23,7 @@ Frankfurter / ExchangeRate-API 双数据源,断网回退本地缓存,
 ## 项目简介
 
 **ITGeeker Exchange Widget**(简称 IEW)是由 [ITGeeker.net](https://www.itgeeker.net) 出品的
-Windows 桌面汇率浮动小工具,当前应用版本为 **1.3.6.0**(取自 `core/config.py`)。
+Windows 桌面汇率浮动小工具,当前应用版本为 **1.3.7.0**(取自 `core/config.py`)。
 默认常驻桌面的无边框小窗会展示一对货币的实时汇率,可同时打开多对货币并行监控,
 桌面角落一眼就能看到 USD→CNY、USD→EUR 等报价。
 

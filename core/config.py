@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "ITGeekerExchangeWidget"
-VERSION = "1.3.6.0"
+VERSION = "1.3.7.0"
 AUTHOR = "ITGeeker.net"
 AUTHOR_URL = "https://www.itgeeker.net"
 
