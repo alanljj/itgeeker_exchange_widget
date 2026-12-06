@@ -104,6 +104,12 @@ pyinstaller build.spec --clean --noconfirm
 
 产物位于 `dist/ITGeekerExchangeWidget.exe`。可选安装 UPX 以进一步压缩体积。
 
+**保留前一版本**：每次打包前，如果 `dist/ITGeekerExchangeWidget.exe` 已存在，
+会把它**重命名**为 `ITGeekerExchangeWidget_v<版本号>.exe`（例如 `_v0.8.3.exe`）并**保留不删**，
+再产出新的 `dist/ITGeekerExchangeWidget.exe`。版本号优先读旧 exe 内嵌的 Windows 版本信息，
+回退读 `version_info.txt` 的 `ProductVersion` / `core/config.py` 的 `VERSION`，再回退 `unknown`；
+目标已存在时追加时间戳避免覆盖。
+
 ---
 
 ## 配置
