@@ -18,8 +18,15 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QPixmap
 
-from core.config import load_config, save_config, WORLD_CURRENCIES
+from core.config import (
+    load_config,
+    save_config,
+    WORLD_CURRENCIES,
+    FONT_WEIGHT_OPTIONS,
+    resolve_font_weight_key,
+)
 from core.currency_manager import CurrencyManager
+from ui.common.style import show_styled_message
 import os
 
 
@@ -105,6 +112,12 @@ class SettingsDialog(QDialog):
         font_row.addWidget(self.font_slider)
         font_row.addWidget(self.font_label)
 
+        # 字体粗细下拉
+        self.font_weight_combo = QComboBox()
+        for key, label, _weight in FONT_WEIGHT_OPTIONS:
+            self.font_weight_combo.addItem(label, key)
+        self.font_weight_combo.setCurrentIndex(1)
+
         self.auto_start_check = QCheckBox("随 Windows 启动（开机自动运行）")
         self.auto_start_check.setToolTip(
             "勾选后程序将在 Windows 开机时自动启动\n仅影响当前用户，无需管理员权限"
@@ -112,6 +125,7 @@ class SettingsDialog(QDialog):
 
         layout.addRow("刷新间隔：", self.interval_combo)
         layout.addRow("字体大小：", font_row)
+        layout.addRow("字体粗细：", self.font_weight_combo)
         layout.addRow("开机启动：", self.auto_start_check)
 
         return widget
@@ -328,10 +342,11 @@ class SettingsDialog(QDialog):
         else:
             msg += "\n窗口记录将被永久删除。"
 
-        reply = QMessageBox.question(
+        reply = show_styled_message(
             self, "删除窗口", msg,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+            icon=QMessageBox.Icon.Question,
+            buttons=QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            default_button=QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
@@ -528,13 +543,16 @@ class SettingsDialog(QDialog):
     def _add_currency(self):
         code = self.match_combo.currentData()
         if not code or code not in WORLD_CURRENCIES:
-            QMessageBox.warning(self, "无法添加", "请先在列表中选择一个有效货币。")
+            show_styled_message(
+                self, "无法添加", "请先在列表中选择一个有效货币。",
+                icon=QMessageBox.Icon.Warning,
+            )
             return
 
         info = WORLD_CURRENCIES[code]
         existing = self.currency_manager.get_all_currencies()
         if code in existing:
-            QMessageBox.information(self, "已存在", f"{code} 已在货币列表中。")
+            show_styled_message(self, "已存在", f"{code} 已在货币列表中。")
             return
 
         # 写入 currencies.json
@@ -643,6 +661,12 @@ class SettingsDialog(QDialog):
         self.interval_combo.setCurrentText(mapping.get(interval, "60秒"))
 
         self.font_slider.setValue(global_settings.get("font_size", 14))
+        # 字体粗细：先标准化，再定位下拉项
+        current_weight_key = resolve_font_weight_key(
+            global_settings.get("font_weight", "normal")
+        )
+        weight_idx = self.font_weight_combo.findData(current_weight_key)
+        self.font_weight_combo.setCurrentIndex(weight_idx if weight_idx >= 0 else 1)
         self.opacity_slider.setValue(global_settings.get("bg_opacity", 90))
         self.auto_start_check.setChecked(global_settings.get("auto_start", False))
 
@@ -655,14 +679,18 @@ class SettingsDialog(QDialog):
         interval = interval_map.get(self.interval_combo.currentText(), 60)
         auto_start = self.auto_start_check.isChecked()
 
-        config["global"] = {
+        # 合并保存：保留既有 global 键（如 font_weight 之外的其它自定义项），不整体替换
+        global_cfg = config.get("global", {})
+        global_cfg.update({
             "refresh_interval_sec": interval,
             "font_size": self.font_slider.value(),
+            "font_weight": self.font_weight_combo.currentData() or "normal",
             "bg_opacity": self.opacity_slider.value(),
-            "bg_color": "#1E1E1E",
-            "theme": "dark",
+            "bg_color": global_cfg.get("bg_color", "#1E1E1E"),
+            "theme": global_cfg.get("theme", "dark"),
             "auto_start": auto_start,
-        }
+        })
+        config["global"] = global_cfg
 
         save_config(config)
         set_auto_start(auto_start)

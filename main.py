@@ -7,7 +7,7 @@ from pathlib import Path
 # 抑制 Windows 几何尺寸警告（Qt 尝试设置比 Windows 最小窗口限制还小的尺寸）
 os.environ.setdefault("QT_LOGGING_RULES", "qt.text.font.db=false;qt.qpa.windows=false")
 
-from PySide6.QtWidgets import QApplication, QMessageBox, QDialog
+from PySide6.QtWidgets import QApplication, QDialog
 from PySide6.QtCore import Qt, QTimer, QSharedMemory, QSystemSemaphore
 from PySide6.QtGui import QIcon
 
@@ -15,7 +15,12 @@ from core import config
 from ui.widget_window import WidgetWindow
 from ui.settings_dialog import SettingsDialog
 from ui.common.tray_menu import TrayMenu
-from ui.common.style import get_stylesheet
+from ui.common.style import (
+    get_stylesheet,
+    apply_app_font,
+    show_styled_message,
+    show_about_dialog,
+)
 
 # 单实例互斥锁名称
 SINGLE_INSTANCE_KEY = "ITGeekerExchangeWidget_SingleInstance"
@@ -67,7 +72,10 @@ class App:
         if not app_icon.isNull():
             self.app.setWindowIcon(app_icon)
 
-        self.app.setStyleSheet(get_stylesheet("dark"))
+        # 同步全局字号/字重到 QApplication，并生成匹配的样式表
+        global_cfg = config.load_config().get("global", {})
+        apply_app_font(global_cfg)
+        self.app.setStyleSheet(get_stylesheet("dark", global_cfg))
 
         self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
 
@@ -152,13 +160,13 @@ class App:
                     # 已关闭 → 重新打开
                     self._reopen_window(wid)
                     # 提示用户
-                    QMessageBox.information(
+                    show_styled_message(
                         None, "窗口已存在",
                         f"货币对 {base} → {target} 已存在（已关闭），已为您重新打开。"
                     )
                 else:
                     # 已在运行 → 提示
-                    QMessageBox.information(
+                    show_styled_message(
                         None, "窗口已存在",
                         f"货币对 {base} → {target} 的窗口已在运行中。"
                     )
@@ -245,9 +253,12 @@ class App:
         dialog.signal_close_window.connect(self._close_window_by_id)
         dialog.signal_reopen_window.connect(self._reopen_window)
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            # 设置变更后重新应用全局字体与样式表
+            cfg = config.load_config()
+            global_cfg = cfg.get("global", {})
+            apply_app_font(global_cfg)
+            self.app.setStyleSheet(get_stylesheet("dark", global_cfg))
             for window in self.windows:
-                cfg = config.load_config()
-                global_cfg = cfg.get("global", {})
                 window.set_font_size(global_cfg.get("font_size", 14))
                 window.set_background_opacity(global_cfg.get("bg_opacity", 90) / 100)
         # 设置对话框关闭后刷新托盘
@@ -262,7 +273,7 @@ class App:
                 break
 
     def _show_about(self):
-        QMessageBox.about(
+        show_about_dialog(
             None,
             "关于 ITGeeker Exchange Widget",
             f"ITGeeker Exchange Widget v{config.VERSION}\n\n"

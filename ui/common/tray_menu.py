@@ -2,7 +2,8 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from PySide6.QtGui import QIcon, QAction, QPixmap, QPainter, QFontMetrics
 from PySide6.QtCore import Qt, Signal
 
-from core.config import VERSION
+from core.config import VERSION, load_config
+from ui.common.style import apply_menu_style
 
 
 class TrayMenu(QSystemTrayIcon):
@@ -82,8 +83,9 @@ class TrayMenu(QSystemTrayIcon):
         self._update_tooltip()
 
     def _on_menu_about_to_show(self):
-        """右键菜单即将显示时，动态刷新「显示窗口」子菜单"""
+        """右键菜单即将显示时，动态刷新「显示窗口」子菜单并应用字体样式"""
         self._refresh_show_windows_menu()
+        apply_menu_style(self.contextMenu(), load_config().get("global", {}))
 
     def _refresh_show_windows_menu(self):
         self.menu_show_windows.clear()

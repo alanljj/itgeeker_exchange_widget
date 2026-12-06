@@ -16,8 +16,9 @@ from ui.widgets.rate_display import RateDisplay
 from ui.widgets.change_display import ChangeDisplay
 from ui.widgets.converter_input import ConverterInput
 from core.rate_fetcher import RateFetcher, calculate_change
-from core.config import load_config, save_config, VERSION
+from core.config import load_config, save_config, VERSION, resolve_font_size
 from core.currency_manager import CurrencyManager
+from ui.common.style import apply_menu_style, show_about_dialog
 import os
 import sys
 
@@ -362,6 +363,8 @@ class WidgetWindow(QWidget):
         action_quit = self.context_menu.addAction("❌ 退出")
         action_quit.triggered.connect(self.signal_close.emit)
 
+        self._apply_context_menu_style()
+
     def _update_on_top_menu_text(self):
         """根据当前置顶状态更新菜单文字"""
         if not hasattr(self, 'action_on_top'):
@@ -383,10 +386,13 @@ class WidgetWindow(QWidget):
         self._save_geometry()
         self._update_on_top_menu_text()
 
-    def _show_about(self):
-        from PySide6.QtWidgets import QMessageBox
+    def _apply_context_menu_style(self):
+        """按全局字体配置同步右键菜单样式。"""
+        global_cfg = load_config().get("global", {})
+        apply_menu_style(self.context_menu, global_cfg)
 
-        QMessageBox.about(
+    def _show_about(self):
+        show_about_dialog(
             self,
             "关于 ITGeeker Exchange Widget",
             f"ITGeeker Exchange Widget v{VERSION}\n\n"
@@ -401,6 +407,7 @@ class WidgetWindow(QWidget):
             )
             event.accept()
         elif event.button() == Qt.MouseButton.RightButton:
+            self._apply_context_menu_style()
             self.context_menu.exec(event.globalPosition().toPoint())
 
     def mouseMoveEvent(self, event: QMouseEvent):
@@ -433,11 +440,13 @@ class WidgetWindow(QWidget):
         self._schedule_refresh()
 
     def set_font_size(self, size: int):
+        # 与全局样式一致：字号约束 8~32，主汇率至少 18px 且按 2 倍放大
+        px = max(18, resolve_font_size({"font_size": size}) * 2)
         self.setStyleSheet(
             self.styleSheet()
             + f"""
             QLabel#rate_label {{
-                font-size: {size * 2}px;
+                font-size: {px}px;
             }}
         """
         )
