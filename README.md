@@ -99,6 +99,9 @@ python main.py
 ### 打包为 Windows EXE
 
 ```bash
+# 推荐：根目录一键脚本
+python build.py            # uv 环境：uv run python build.py
+# 等价：
 pyinstaller build.spec --clean --noconfirm
 ```
 
