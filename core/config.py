@@ -24,7 +24,7 @@ def get_resource_path(relative_path: str) -> str:
     return str(base_path / relative_path)
 
 # 用户配置目录（保存窗口位置、设置等）
-USER_CONFIG_DIR = Path(os.environ.get("USERPROFILE", "")) / "itgeeker_widget_config"
+USER_CONFIG_DIR = Path(os.environ.get("USERPROFILE") or Path.home()) / "itgeeker_widget_config"
 USER_CONFIG_FILE = USER_CONFIG_DIR / "config_exchange.json"
 
 # 货币数据文件（随应用分发，只读）
@@ -229,6 +229,72 @@ WORLD_CURRENCIES = {
     "LAK": {"name": "老挝基普",    "name_en": "Lao Kip",               "symbol": "₭",    "flag": "lak"},
 }
 
+FONT_SIZE_MIN = 8
+FONT_SIZE_MAX = 32
+DEFAULT_FONT_SIZE = 14
+DEFAULT_FONT_WEIGHT = "normal"
+
+# 字体粗细选项: (配置值, 显示名称, CSS/Qt 权重值)
+FONT_WEIGHT_OPTIONS = [
+    ("light", "细体 (Light)", 300),
+    ("normal", "常规 (Normal)", 400),
+    ("medium", "中等 (Medium)", 500),
+    ("semibold", "半粗 (SemiBold)", 600),
+    ("bold", "粗体 (Bold)", 700),
+]
+_FONT_WEIGHT_MAP = {key: value for key, _, value in FONT_WEIGHT_OPTIONS}
+
+
+def resolve_font_size(global_cfg: dict, default: int = DEFAULT_FONT_SIZE) -> int:
+    """从配置中读取并约束字体大小（8~32 px）。"""
+    try:
+        size = int((global_cfg or {}).get("font_size", default))
+    except (TypeError, ValueError):
+        size = default
+    return max(FONT_SIZE_MIN, min(FONT_SIZE_MAX, size))
+
+
+def resolve_font_weight(weight_key: object) -> int:
+    """将配置中的字体粗细标识解析为数值权重（100~900）。"""
+    if isinstance(weight_key, int):
+        return max(100, min(900, weight_key))
+    if isinstance(weight_key, str):
+        key = weight_key.strip().lower()
+        if key in _FONT_WEIGHT_MAP:
+            return _FONT_WEIGHT_MAP[key]
+        if key.isdigit():
+            return max(100, min(900, int(key)))
+    return 400
+
+
+def resolve_font_weight_key(weight_key: object) -> str:
+    """将配置中的字体粗细标准化为配置键名。"""
+    target = resolve_font_weight(weight_key)
+    for key, _, value in FONT_WEIGHT_OPTIONS:
+        if value == target:
+            return key
+    return DEFAULT_FONT_WEIGHT
+
+
+def resolve_emphasized_font_weight(weight_key: object) -> int:
+    """基于基础字体粗细计算强调文本（标题/主汇率等）的权重。"""
+    base = resolve_font_weight(weight_key)
+    if base <= 300:
+        return 400
+    if base <= 600:
+        return 700
+    return min(900, base + 100)
+
+
+def resolve_bg_opacity(global_cfg: dict, default: int = 90) -> int:
+    """从配置中读取并约束背景透明度百分比（30~100）。"""
+    try:
+        val = int((global_cfg or {}).get("bg_opacity", default))
+    except (TypeError, ValueError):
+        val = default
+    return max(30, min(100, val))
+
+
 DEFAULT_CONFIG = {
     "widgets": [
         {
@@ -241,7 +307,8 @@ DEFAULT_CONFIG = {
     ],
     "global": {
         "refresh_interval_sec": 60,
-        "font_size": 14,
+        "font_size": DEFAULT_FONT_SIZE,
+        "font_weight": DEFAULT_FONT_WEIGHT,
         "bg_opacity": 90,
         "bg_color": "#1E1E1E",
         "theme": "dark",
@@ -264,13 +331,23 @@ def load_config() -> dict:
     """从用户目录加载配置"""
     ensure_user_config_dir()
     if not USER_CONFIG_FILE.exists():
-        save_config(DEFAULT_CONFIG)
-        return DEFAULT_CONFIG
+        cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+        save_config(cfg)
+        return cfg
     try:
         with open(USER_CONFIG_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return json.loads(json.dumps(DEFAULT_CONFIG))
+        merged_global = dict(DEFAULT_CONFIG["global"])
+        if isinstance(data.get("global"), dict):
+            merged_global.update(data["global"])
+        data["global"] = merged_global
+        if "widgets" not in data or not isinstance(data["widgets"], list):
+            data["widgets"] = json.loads(json.dumps(DEFAULT_CONFIG["widgets"]))
+        return data
     except Exception:
-        return DEFAULT_CONFIG
+        return json.loads(json.dumps(DEFAULT_CONFIG))
 
 
 def save_config(config: dict):
@@ -310,7 +387,6 @@ def save_currencies(currencies: dict):
 
 
 # ── Windows 开机启动 ───────────────────────────────────────────
-import winreg
 
 
 def _get_exe_path() -> str:
@@ -322,6 +398,7 @@ def _get_exe_path() -> str:
 
 
 def _get_startup_reg_key():
+    import winreg
     return winreg.OpenKey(
         winreg.HKEY_CURRENT_USER,
         r"Software\Microsoft\Windows\CurrentVersion\Run",
@@ -333,13 +410,17 @@ def _get_startup_reg_key():
 def set_auto_start(enabled: bool) -> bool:
     """写入/删除 Windows Run 注册表项，返回是否成功"""
     try:
+        import winreg
         key = _get_startup_reg_key()
         try:
             if enabled:
                 exe_path = _get_exe_path()
                 winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, exe_path)
             else:
-                winreg.DeleteValue(key, APP_NAME)
+                try:
+                    winreg.DeleteValue(key, APP_NAME)
+                except FileNotFoundError:
+                    pass
         finally:
             winreg.CloseKey(key)
         return True
@@ -350,6 +431,7 @@ def set_auto_start(enabled: bool) -> bool:
 def is_auto_start_enabled() -> bool:
     """检查注册表中是否存在启动项"""
     try:
+        import winreg
         key = winreg.OpenKey(
             winreg.HKEY_CURRENT_USER,
             r"Software\Microsoft\Windows\CurrentVersion\Run",
