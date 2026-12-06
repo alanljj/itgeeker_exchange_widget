@@ -56,7 +56,7 @@ Windows 是主要支持的桌面平台。源码本身可在 macOS / Linux 上运
 
 ## 运行截图
 
-![ITGeeker Exchange Widget 运行截图](screenshot.png)
+![ITGeeker Exchange Widget 运行截图](static/screenshot.png)
 
 ---
 
