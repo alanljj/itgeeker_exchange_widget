@@ -8,7 +8,9 @@ from PySide6.QtWidgets import (
     QDialog,
     QListWidget,
     QComboBox,
+    QSizePolicy,
 )
+from PySide6.QtCore import QRect
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 from PySide6.QtGui import QMouseEvent, QFont, QPixmap, QIcon
 
@@ -73,10 +75,20 @@ class WidgetWindow(QWidget):
         self.rate_fetcher = RateFetcher()
         self.currency_manager = CurrencyManager()
 
+        _g = load_config().get("global", {})
+        self._window_resizable = _g.get("window_resizable", True)
+        self._content_autofit = _g.get("window_content_autofit", True)
+        self._resize_edge = 0
+        self._resize_start_pos = QPoint()
+        self._resize_start_geom = QRect()
+        self._resize_margin = 6
+
         self._init_ui()
         self._load_geometry()
         self._start_refresh()
         self._create_context_menu()
+        self.setMouseTracking(True)
+        self.setMinimumSize(120, 80)
 
     def _init_ui(self):
         self.setWindowFlags(
@@ -131,7 +143,6 @@ class WidgetWindow(QWidget):
 
         rate_container = QFrame()
         rate_container.setObjectName("rate_container")
-        rate_container.setFixedHeight(68)
         rate_layout = QVBoxLayout(rate_container)
         rate_layout.setContentsMargins(0, 0, 0, 0)
         rate_layout.setSpacing(0)
@@ -139,14 +150,12 @@ class WidgetWindow(QWidget):
         # Create clickable currency comboboxes
         self.base_currency_combo = QComboBox()
         self.base_currency_combo.setObjectName("base_currency_combo")
-        self.base_currency_combo.setFixedHeight(18)
         self.base_currency_combo.currentIndexChanged.connect(
             lambda: self._on_currency_changed("base")
         )
 
         self.target_currency_combo = QComboBox()
         self.target_currency_combo.setObjectName("target_currency_combo")
-        self.target_currency_combo.setFixedHeight(18)
         self.target_currency_combo.currentIndexChanged.connect(
             lambda: self._on_currency_changed("target")
         )
@@ -159,9 +168,11 @@ class WidgetWindow(QWidget):
         rate_layout.addWidget(self.rate_display)
         rate_layout.addWidget(self.target_currency_combo)
 
+        self._rate_container = rate_container
         main_layout.addWidget(rate_container)
         main_layout.addWidget(self.change_display)
         main_layout.addWidget(self.converter_input)
+        self._apply_adaptive(self._content_autofit)
 
     def _populate_currency_combos(self):
         currencies = self.currency_manager.get_enabled_currencies()
@@ -217,14 +228,10 @@ class WidgetWindow(QWidget):
                 font-family: "Segoe UI Emoji", "Microsoft YaHei", sans-serif;
             }
             QLabel#base_currency_label, QLabel#target_currency_label {
-                font-size: 14px;
-                font-weight: bold;
                 color: #FFFFFF;
                 background-color: transparent;
             }
             QComboBox {
-                font-size: 11px;
-                font-weight: bold;
                 color: #FFFFFF;
                 background-color: #3D3D3D;
                 border: 1px solid #4D4D4D;
@@ -248,7 +255,6 @@ class WidgetWindow(QWidget):
                 border: 1px solid #3D3D3D;
             }
             QLabel#arrow_label {
-                font-size: 16px;
                 color: #808080;
                 background-color: transparent;
             }
@@ -257,8 +263,9 @@ class WidgetWindow(QWidget):
 
     def _load_geometry(self):
         config = load_config()
-        # 固定窗口宽度，只使用保存的位置和高度
-        fixed_width = 260
+        # 恢复保存的位置与大小（不再固定宽度/高度）
+        default_w = 260
+        default_h = 150
         if self.widget_id:
             for w in config.get("widgets", []):
                 if w.get("id") == self.widget_id:
@@ -266,13 +273,13 @@ class WidgetWindow(QWidget):
                     self.setGeometry(
                         geo.get("x", 100),
                         geo.get("y", 100),
-                        fixed_width,
-                        150,
+                        geo.get("w", default_w),
+                        geo.get("h", default_h),
                     )
                     self.on_top = w.get("on_top", True)
                     break
         else:
-            self.resize(fixed_width, 150)
+            self.resize(default_w, default_h)
 
         # 根据 on_top 状态修正窗口标志（_init_ui 默认置顶，需按配置调整）
         if not self.on_top:
@@ -284,8 +291,8 @@ class WidgetWindow(QWidget):
         config = load_config()
         widgets = config.get("widgets", [])
 
-        # 保存时使用固定宽度
-        geo = {"x": self.x(), "y": self.y(), "w": 260, "h": self.height()}
+        # 保存实际位置与大小
+        geo = {"x": self.x(), "y": self.y(), "w": self.width(), "h": self.height()}
 
         found = False
         for w in widgets:
@@ -400,8 +407,102 @@ class WidgetWindow(QWidget):
             f"https://www.itgeeker.net",
         )
 
+
+    # ── 窗口可拖拽缩放 + 内容自适应 ───────────────────────────
+    def set_window_resizable(self, enabled: bool):
+        """启用/禁用边缘拖拽缩放。"""
+        self._window_resizable = bool(enabled)
+        self._resize_edge = 0
+        self.unsetCursor()
+
+    def set_content_autofit(self, enabled: bool):
+        """启用/禁用窗口内容自适应大小。"""
+        self._apply_adaptive(bool(enabled))
+
+    def _apply_adaptive(self, on: bool):
+        self._content_autofit = bool(on)
+        items = [
+            self._rate_container,
+            self.rate_display,
+            self.change_display,
+            self.converter_input,
+            self.base_currency_combo,
+            self.target_currency_combo,
+        ]
+        WIDGET_MAX = 16777215
+        if on:
+            for w in items:
+                w.setMinimumSize(0, 0)
+                w.setMaximumSize(WIDGET_MAX, WIDGET_MAX)
+                w.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            self._rate_container.setMinimumHeight(0)
+        else:
+            self._rate_container.setMinimumHeight(68)
+            self._rate_container.setMaximumHeight(WIDGET_MAX)
+            self.rate_display.setMinimumHeight(18); self.rate_display.setFixedHeight(30)
+            self.change_display.setMinimumHeight(14); self.change_display.setFixedHeight(16)
+            self.base_currency_combo.setFixedHeight(18)
+            self.target_currency_combo.setFixedHeight(18)
+            self.converter_input.setMinimumHeight(20); self.converter_input.setFixedHeight(22)
+
+    def _edge_at(self, pos) -> int:
+        """返回鼠标所在的缩放边/角（Qt.Edge 位掩码），无则 0。"""
+        if not self._window_resizable:
+            return 0
+        x = pos.x(); y = pos.y(); w = self.width(); h = self.height(); m = self._resize_margin
+        left = x <= m; right = x >= w - m; top = y <= m; bottom = y >= h - m
+        edge = 0
+        if left: edge |= Qt.Edge.LeftEdge.value
+        if right: edge |= Qt.Edge.RightEdge.value
+        if top: edge |= Qt.Edge.TopEdge.value
+        if bottom: edge |= Qt.Edge.BottomEdge.value
+        return edge
+
+    def _cursor_for_edge(self, edge: int):
+        left = bool(edge & Qt.Edge.LeftEdge.value); right = bool(edge & Qt.Edge.RightEdge.value)
+        top = bool(edge & Qt.Edge.TopEdge.value); bottom = bool(edge & Qt.Edge.BottomEdge.value)
+        if (left and top) or (right and bottom): return Qt.CursorShape.SizeFDiagCursor
+        if (right and top) or (left and bottom): return Qt.CursorShape.SizeBDiagCursor
+        if left or right: return Qt.CursorShape.SizeHorCursor
+        if top or bottom: return Qt.CursorShape.SizeVerCursor
+        return Qt.CursorShape.ArrowCursor
+
+    def _do_resize(self, global_pos: QPoint):
+        delta = global_pos - self._resize_start_pos
+        g = self._resize_start_geom
+        rect = QRect(g)
+        e = self._resize_edge
+        min_w = self.minimumWidth(); min_h = self.minimumHeight()
+        if e & Qt.Edge.LeftEdge.value:
+            new_left = g.left() + delta.x()
+            if g.right() - new_left + 1 < min_w: new_left = g.right() - min_w + 1
+            rect.setLeft(new_left)
+        if e & Qt.Edge.RightEdge.value:
+            new_right = g.right() + delta.x()
+            if new_right - g.left() + 1 < min_w: new_right = g.left() + min_w - 1
+            rect.setRight(new_right)
+        if e & Qt.Edge.TopEdge.value:
+            new_top = g.top() + delta.y()
+            if g.bottom() - new_top + 1 < min_h: new_top = g.bottom() - min_h + 1
+            rect.setTop(new_top)
+        if e & Qt.Edge.BottomEdge.value:
+            new_bottom = g.bottom() + delta.y()
+            if new_bottom - g.top() + 1 < min_h: new_bottom = g.top() + min_h - 1
+            rect.setBottom(new_bottom)
+        self.setGeometry(rect)
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
+            pos = self.mapFromGlobal(event.globalPosition().toPoint())
+            edge = self._edge_at(pos)
+            if edge:
+                # 边缘/角落 → 缩放
+                self._resize_edge = edge
+                self._resize_start_pos = event.globalPosition().toPoint()
+                self._resize_start_geom = self.geometry()
+                event.accept()
+                return
+            # 否则 → 拖动移动窗口
             self._drag_pos = (
                 event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             )
@@ -411,11 +512,24 @@ class WidgetWindow(QWidget):
             self.context_menu.exec(event.globalPosition().toPoint())
 
     def mouseMoveEvent(self, event: QMouseEvent):
-        if event.buttons() == Qt.MouseButton.LeftButton:
+        if self._resize_edge and (event.buttons() & Qt.MouseButton.LeftButton):
+            self._do_resize(event.globalPosition().toPoint())
+            event.accept()
+            return
+        if (event.buttons() & Qt.MouseButton.LeftButton) and not self._resize_edge:
             self.move(event.globalPosition().toPoint() - self._drag_pos)
             event.accept()
+            return
+        # 悬停时根据边缘切换缩放光标
+        hover_pos = self.mapFromGlobal(event.globalPosition().toPoint())
+        self.setCursor(Qt.CursorShape(self._cursor_for_edge(self._edge_at(hover_pos))))
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if self._resize_edge:
+            self._resize_edge = 0
+            self._save_geometry()
+            self.unsetCursor()
+            return
         self._save_geometry()
 
     def closeEvent(self, event):
@@ -452,10 +566,20 @@ class WidgetWindow(QWidget):
         )
 
     def set_background_opacity(self, opacity: float):
-        self.opacity = opacity
-        alpha = int(opacity * 255)
-        self.setStyleSheet(
-            self.styleSheet().replace(
-                "rgba(30, 30, 30, 230)", f"rgba(30, 30, 30, {alpha})"
-            )
-        )
+        import re
+
+        # 夹取 30%~100%（与设置范围一致），转换为 0~255 alpha
+        try:
+            value = max(0.3, min(1.0, float(opacity)))
+        except (TypeError, ValueError):
+            value = 0.9
+        self.opacity = value
+        alpha = int(round(value * 255))
+        ss = self.styleSheet()
+        pattern = r"rgba\(30, 30, 30, \d+\)"
+        if re.search(pattern, ss):
+            ss = re.sub(pattern, f"rgba(30, 30, 30, {alpha})", ss)
+        else:
+            # 兜底：注入 widget_container 背景
+            ss = ss + f"\nQWidget#widget_container {{ background-color: rgba(30, 30, 30, {alpha}); }}"
+        self.setStyleSheet(ss)

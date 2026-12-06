@@ -313,6 +313,8 @@ DEFAULT_CONFIG = {
         "bg_color": "#1E1E1E",
         "theme": "dark",
         "auto_start": False,
+        "window_resizable": True,
+        "window_content_autofit": True,
     },
 }
 

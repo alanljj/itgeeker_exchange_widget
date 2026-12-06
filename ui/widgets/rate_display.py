@@ -13,8 +13,6 @@ class RateDisplay(QLabel):
     def _apply_style(self):
         self.setStyleSheet("""
             QLabel#rate_label {
-                font-size: 24px;
-                font-weight: bold;
                 color: #FFFFFF;
                 background-color: transparent;
                 padding: 2px 0px;
@@ -22,7 +20,7 @@ class RateDisplay(QLabel):
             }
         """)
         self.setContentsMargins(0, 0, 0, 0)
-        self.setFixedHeight(30)
+        self.setMinimumHeight(18)
 
     def set_rate(self, rate: float):
         self.setText(f"{rate:.4f}")

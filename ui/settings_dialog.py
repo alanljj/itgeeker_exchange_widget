@@ -152,6 +152,14 @@ class SettingsDialog(QDialog):
 
         layout.addRow("背景透明度：", opacity_row)
 
+        # 窗口可拖拽缩放 + 内容自适应大小
+        self.window_resizable_check = QCheckBox("窗口可拖拽缩放（边缘/角落）")
+        self.window_resizable_check.setChecked(True)
+        self.content_autofit_check = QCheckBox("窗口内容可自适应大小")
+        self.content_autofit_check.setChecked(True)
+        layout.addRow("窗口缩放：", self.window_resizable_check)
+        layout.addRow("内容自适应：", self.content_autofit_check)
+
         return widget
 
     # ── 窗口管理 Tab ──────────────────────────────────────────
@@ -668,6 +676,8 @@ class SettingsDialog(QDialog):
         weight_idx = self.font_weight_combo.findData(current_weight_key)
         self.font_weight_combo.setCurrentIndex(weight_idx if weight_idx >= 0 else 1)
         self.opacity_slider.setValue(global_settings.get("bg_opacity", 90))
+        self.window_resizable_check.setChecked(global_settings.get("window_resizable", True))
+        self.content_autofit_check.setChecked(global_settings.get("window_content_autofit", True))
         self.auto_start_check.setChecked(global_settings.get("auto_start", False))
 
     def _save_settings(self):
@@ -689,6 +699,8 @@ class SettingsDialog(QDialog):
             "bg_color": global_cfg.get("bg_color", "#1E1E1E"),
             "theme": global_cfg.get("theme", "dark"),
             "auto_start": auto_start,
+            "window_resizable": self.window_resizable_check.isChecked(),
+            "window_content_autofit": self.content_autofit_check.isChecked(),
         })
         config["global"] = global_cfg
 

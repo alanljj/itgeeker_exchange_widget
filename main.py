@@ -126,6 +126,8 @@ class App:
             # 启动时应用 config 中保存的字体大小和透明度
             window.set_font_size(global_cfg.get("font_size", 14))
             window.set_background_opacity(global_cfg.get("bg_opacity", 90) / 100)
+            window.set_window_resizable(global_cfg.get("window_resizable", True))
+            window.set_content_autofit(global_cfg.get("window_content_autofit", True))
             window.show()
             self.windows.append(window)
 
@@ -239,6 +241,8 @@ class App:
                 global_cfg = cfg.get("global", {})
                 window.set_font_size(global_cfg.get("font_size", 14))
                 window.set_background_opacity(global_cfg.get("bg_opacity", 90) / 100)
+                window.set_window_resizable(global_cfg.get("window_resizable", True))
+                window.set_content_autofit(global_cfg.get("window_content_autofit", True))
                 window.show()
                 self.windows.append(window)
 
@@ -261,6 +265,8 @@ class App:
             for window in self.windows:
                 window.set_font_size(global_cfg.get("font_size", 14))
                 window.set_background_opacity(global_cfg.get("bg_opacity", 90) / 100)
+                window.set_window_resizable(global_cfg.get("window_resizable", True))
+                window.set_content_autofit(global_cfg.get("window_content_autofit", True))
         # 设置对话框关闭后刷新托盘
         self.tray.set_windows(self.windows)
 

@@ -18,7 +18,7 @@ class ConverterInput(QFrame):
 
     def _init_ui(self):
         self.setObjectName("converter_frame")
-        self.setFixedHeight(22)
+        self.setMinimumHeight(20)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 0, 2, 0)
         layout.setSpacing(0)
@@ -28,7 +28,7 @@ class ConverterInput(QFrame):
         self.input_edit.setText("1")
         self.input_edit.textChanged.connect(self._on_text_changed)
         self.input_edit.setObjectName("converter_input")
-        self.input_edit.setFixedHeight(18)
+        self.input_edit.setMinimumHeight(16)
 
         self._update_base_label()
 
@@ -92,17 +92,12 @@ class ConverterInput(QFrame):
                 border-radius: 2px;
                 padding: 0px 4px;
                 color: #FFFFFF;
-                max-width: 80px;
-                min-height: 18px;
-                max-height: 20px;
-                font-size: 14px;
             }
             QLineEdit#converter_input:focus {
                 border: 1px solid #0078D4;
             }
             QLabel#result_label {
                 color: #E0E0E0;
-                font-size: 11px;
             }
         """)
 

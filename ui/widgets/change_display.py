@@ -12,7 +12,6 @@ class ChangeDisplay(QLabel):
     def _apply_style(self):
         self.setStyleSheet("""
             QLabel {
-                font-size: 11px;
                 color: #808080;
                 background-color: transparent;
                 padding: 0px;
@@ -20,30 +19,22 @@ class ChangeDisplay(QLabel):
             }
         """)
         self.setContentsMargins(0, 0, 0, 0)
-        self.setFixedHeight(16)
+        self.setMinimumHeight(14)
 
     def set_change(self, change: float, change_pct: float):
+        # 字号/字重继承全局 app 样式表，仅切换涨跌颜色
         if change >= 0:
-            self.setStyleSheet("""
-                QLabel {
-                    font-size: 14px;
-                    color: #FF4444;
-                    background-color: transparent;
-                    padding: 0px;
-                    margin: 0px;
-                }
-            """)
+            color = "#FF4444"   # 红涨（中文习惯）
             prefix = "+"
         else:
-            self.setStyleSheet("""
-                QLabel {
-                    font-size: 14px;
-                    color: #00CC00;
-                    background-color: transparent;
-                    padding: 0px;
-                    margin: 0px;
-                }
-            """)
+            color = "#00CC00"   # 绿跌
             prefix = ""
-
+        self.setStyleSheet(f"""
+            QLabel {{
+                color: {color};
+                background-color: transparent;
+                padding: 0px;
+                margin: 0px;
+            }}
+        """)
         self.setText(f"{prefix}{change:.4f} ({prefix}{change_pct:.2f}%)")
