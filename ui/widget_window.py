@@ -81,6 +81,7 @@ class WidgetWindow(QWidget):
         self._window_resizable = _g.get("window_resizable", True)
         self._content_autofit = _g.get("window_content_autofit", True)
         self.size_grip = None
+        self._restoring = False
 
         self._restore_timer = QTimer(self)
         self._restore_timer.setSingleShot(True)
@@ -338,7 +339,12 @@ class WidgetWindow(QWidget):
             y = saved.get("y", avail.y())
 
         # 原生 API 定位，绕过系统边界自动吸附/钳制（不走 SetBounds 类钳制）
-        native_move_to(self, x, y, w, h)
+        # 恢复期间不回写几何，避免跨屏 DPI 瞬间被 re-save 成错误屏幕
+        self._restoring = True
+        try:
+            native_move_to(self, x, y, w, h)
+        finally:
+            self._restoring = False
 
     def _connect_screen_signals(self):
         app = QApplication.instance()
@@ -369,6 +375,8 @@ class WidgetWindow(QWidget):
         self._display_filter = DisplayChangeFilter(self).install(app)
 
     def _save_geometry(self):
+        if self._restoring:
+            return
         config = load_config()
         widgets = config.get("widgets", [])
 
