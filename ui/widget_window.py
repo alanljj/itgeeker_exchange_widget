@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QSizeGrip,
     QApplication,
 )
-from PySide6.QtCore import Qt, QTimer, Signal, QPoint
+from PySide6.QtCore import Qt, QTimer, Signal, QPoint, QRect
 from PySide6.QtGui import QMouseEvent, QFont, QPixmap, QIcon
 
 from ui.widgets.rate_display import RateDisplay
@@ -558,6 +558,67 @@ class WidgetWindow(QWidget):
             self.target_currency_combo.setFixedHeight(18)
             self.converter_input.setMinimumHeight(20); self.converter_input.setFixedHeight(22)
 
+    # ── 窗口贴边吸附 + 防止拖出所有屏幕边界 ──────────────────
+    SNAP_MARGIN = 8  # 贴边吸附阈值(px)
+
+    def _screens_bounds(self, work_area: bool = True) -> QRect:
+        """所有屏幕边界（合并工作区/屏幕矩形为外包框）。"""
+        app = QApplication.instance()
+        rect = QRect()
+        screens = app.screens() if app is not None else []
+        for screen in screens:
+            r = screen.availableGeometry() if work_area else screen.geometry()
+            rect = QRect(r) if rect.isNull() else rect.united(r)
+        if rect.isNull():
+            rect = QRect(0, 0, self.width(), self.height())
+        return rect
+
+    def _apply_snap(self, x: int, y: int, w: int, h: int):
+        """贴边吸附：靠近任一屏幕工作区边缘时对齐。"""
+        app = QApplication.instance()
+        screens = app.screens() if app is not None else []
+        m = self.SNAP_MARGIN
+        for screen in screens:
+            a = screen.availableGeometry()
+            # 左
+            if abs(x - a.left()) <= m: x = a.left()
+            # 右（窗口右边缘对齐屏幕右边缘）
+            if abs((x + w - 1) - a.right()) <= m: x = a.right() - w + 1
+            # 上
+            if abs(y - a.top()) <= m: y = a.top()
+            # 下（窗口下边缘对齐屏幕下边缘）
+            if abs((y + h - 1) - a.bottom()) <= m: y = a.bottom() - h + 1
+        return x, y
+
+    def _clamp_to_screens(self, x: int, y: int, w: int, h: int):
+        """防止拖出所有屏幕边界：限制在所有屏幕工作区外包框内。"""
+        bounds = self._screens_bounds(work_area=True)
+        # 窗口比边界还大时贴左/上
+        if w >= bounds.width():
+            x = bounds.left()
+        else:
+            if x < bounds.left(): x = bounds.left()
+            if x + w - 1 > bounds.right(): x = bounds.right() - w + 1
+        if h >= bounds.height():
+            y = bounds.top()
+        else:
+            if y < bounds.top(): y = bounds.top()
+            if y + h - 1 > bounds.bottom(): y = bounds.bottom() - h + 1
+        return x, y
+
+    def _constrained_position(self, x: int, y: int, w: int, h: int):
+        """贴边吸附 + 边界钳制。"""
+        x, y = self._apply_snap(int(x), int(y), int(w), int(h))
+        x, y = self._clamp_to_screens(int(x), int(y), int(w), int(h))
+        return x, y
+
+    def _bounce_back(self):
+        """拖到屏幕边界外后自动弹回：重新钳制并原生定位。"""
+        g = self.geometry()
+        nx, ny = self._constrained_position(g.x(), g.y(), g.width(), g.height())
+        if (nx, ny) != (g.x(), g.y()):
+            native_move_to(self, nx, ny, g.width(), g.height())
+
     def _apply_size_grip(self):
         """创建/显示右下角 QSizeGrip（无边框窗口的原生拖拽缩放把手）。"""
         if self.size_grip is None:
@@ -580,10 +641,13 @@ class WidgetWindow(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent):
         if event.buttons() & Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            target = event.globalPosition().toPoint() - self._drag_pos
+            x, y = self._constrained_position(target.x(), target.y(), self.width(), self.height())
+            self.move(x, y)
             event.accept()
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        self._bounce_back()
         self._save_geometry()
 
     def resizeEvent(self, event):
