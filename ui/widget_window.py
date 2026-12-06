@@ -9,8 +9,8 @@ from PySide6.QtWidgets import (
     QListWidget,
     QComboBox,
     QSizePolicy,
+    QSizeGrip,
 )
-from PySide6.QtCore import QRect
 from PySide6.QtCore import Qt, QTimer, Signal, QPoint
 from PySide6.QtGui import QMouseEvent, QFont, QPixmap, QIcon
 
@@ -78,10 +78,7 @@ class WidgetWindow(QWidget):
         _g = load_config().get("global", {})
         self._window_resizable = _g.get("window_resizable", True)
         self._content_autofit = _g.get("window_content_autofit", True)
-        self._resize_edge = 0
-        self._resize_start_pos = QPoint()
-        self._resize_start_geom = QRect()
-        self._resize_margin = 6
+        self.size_grip = None
 
         self._init_ui()
         self._load_geometry()
@@ -109,6 +106,7 @@ class WidgetWindow(QWidget):
 
         self._build_content(container)
         self._apply_style()
+        self._apply_size_grip()
 
         self._drag_pos = QPoint()
 
@@ -410,10 +408,9 @@ class WidgetWindow(QWidget):
 
     # ── 窗口可拖拽缩放 + 内容自适应 ───────────────────────────
     def set_window_resizable(self, enabled: bool):
-        """启用/禁用边缘拖拽缩放。"""
+        """启用/禁用右下角拖拽缩放把手。"""
         self._window_resizable = bool(enabled)
-        self._resize_edge = 0
-        self.unsetCursor()
+        self._apply_size_grip()
 
     def set_content_autofit(self, enabled: bool):
         """启用/禁用窗口内容自适应大小。"""
@@ -445,61 +442,18 @@ class WidgetWindow(QWidget):
             self.target_currency_combo.setFixedHeight(18)
             self.converter_input.setMinimumHeight(20); self.converter_input.setFixedHeight(22)
 
-    def _edge_at(self, pos) -> int:
-        """返回鼠标所在的缩放边/角（Qt.Edge 位掩码），无则 0。"""
-        if not self._window_resizable:
-            return 0
-        x = pos.x(); y = pos.y(); w = self.width(); h = self.height(); m = self._resize_margin
-        left = x <= m; right = x >= w - m; top = y <= m; bottom = y >= h - m
-        edge = 0
-        if left: edge |= Qt.Edge.LeftEdge.value
-        if right: edge |= Qt.Edge.RightEdge.value
-        if top: edge |= Qt.Edge.TopEdge.value
-        if bottom: edge |= Qt.Edge.BottomEdge.value
-        return edge
-
-    def _cursor_for_edge(self, edge: int):
-        left = bool(edge & Qt.Edge.LeftEdge.value); right = bool(edge & Qt.Edge.RightEdge.value)
-        top = bool(edge & Qt.Edge.TopEdge.value); bottom = bool(edge & Qt.Edge.BottomEdge.value)
-        if (left and top) or (right and bottom): return Qt.CursorShape.SizeFDiagCursor
-        if (right and top) or (left and bottom): return Qt.CursorShape.SizeBDiagCursor
-        if left or right: return Qt.CursorShape.SizeHorCursor
-        if top or bottom: return Qt.CursorShape.SizeVerCursor
-        return Qt.CursorShape.ArrowCursor
-
-    def _do_resize(self, global_pos: QPoint):
-        delta = global_pos - self._resize_start_pos
-        g = self._resize_start_geom
-        rect = QRect(g)
-        e = self._resize_edge
-        min_w = self.minimumWidth(); min_h = self.minimumHeight()
-        if e & Qt.Edge.LeftEdge.value:
-            new_left = g.left() + delta.x()
-            if g.right() - new_left + 1 < min_w: new_left = g.right() - min_w + 1
-            rect.setLeft(new_left)
-        if e & Qt.Edge.RightEdge.value:
-            new_right = g.right() + delta.x()
-            if new_right - g.left() + 1 < min_w: new_right = g.left() + min_w - 1
-            rect.setRight(new_right)
-        if e & Qt.Edge.TopEdge.value:
-            new_top = g.top() + delta.y()
-            if g.bottom() - new_top + 1 < min_h: new_top = g.bottom() - min_h + 1
-            rect.setTop(new_top)
-        if e & Qt.Edge.BottomEdge.value:
-            new_bottom = g.bottom() + delta.y()
-            if new_bottom - g.top() + 1 < min_h: new_bottom = g.top() + min_h - 1
-            rect.setBottom(new_bottom)
-        self.setGeometry(rect)
+    def _apply_size_grip(self):
+        """创建/显示右下角 QSizeGrip（无边框窗口的原生拖拽缩放把手）。"""
+        if self.size_grip is None:
+            self.size_grip = QSizeGrip(self)
+            self.size_grip.resize(16, 16)
+        self.size_grip.setVisible(bool(self._window_resizable))
+        self.size_grip.raise_()
+        self.size_grip.move(max(0, self.width() - 16), max(0, self.height() - 16))
 
     def mousePressEvent(self, event: QMouseEvent):
+        # 无边框窗口：左键拖动移动，右键菜单（缩放交给右下角 QSizeGrip）
         if event.button() == Qt.MouseButton.LeftButton:
-            pos = self.mapFromGlobal(event.globalPosition().toPoint())
-            edge = self._edge_at(pos)
-            if edge:
-                self._begin_resize(edge, event.globalPosition().toPoint())
-                event.accept()
-                return
-            # 否则 → 拖动移动窗口
             self._drag_pos = (
                 event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             )
@@ -508,57 +462,20 @@ class WidgetWindow(QWidget):
             self._apply_context_menu_style()
             self.context_menu.exec(event.globalPosition().toPoint())
 
-    def _begin_resize(self, edge: int, global_pos: QPoint):
-        """开始缩放：优先 Qt 原生 startSystemResize，不支持则手动 + 抓取鼠标。"""
-        # 优先原生（Windows/macOS 系统级缩放，最稳）；原生接管后不再手动，且 resizeEvent 会存几何
-        window = self.windowHandle()
-        if window is not None and hasattr(window, "startSystemResize"):
-            try:
-                if window.startSystemResize(Qt.Edge(edge)):
-                    return
-            except (AttributeError, RuntimeError, TypeError, ValueError):
-                pass
-
-        # 手动缩放兜底
-        self._resize_edge = edge
-        self._resize_start_pos = global_pos
-        self._resize_start_geom = self.geometry()
-        try:
-            self.grabMouse()
-        except (RuntimeError, AttributeError):
-            pass
-
     def mouseMoveEvent(self, event: QMouseEvent):
-        if self._resize_edge and (event.buttons() & Qt.MouseButton.LeftButton):
-            self._do_resize(event.globalPosition().toPoint())
-            event.accept()
-            return
-        if (event.buttons() & Qt.MouseButton.LeftButton) and not self._resize_edge:
+        if event.buttons() & Qt.MouseButton.LeftButton:
             self.move(event.globalPosition().toPoint() - self._drag_pos)
             event.accept()
-            return
-        # 悬停时根据边缘切换缩放光标
-        hover_pos = self.mapFromGlobal(event.globalPosition().toPoint())
-        self.setCursor(Qt.CursorShape(self._cursor_for_edge(self._edge_at(hover_pos))))
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        if self._resize_edge:
-            self._end_resize()
-            return
-        self._save_geometry()
-
-    def _end_resize(self):
-        self._resize_edge = 0
-        try:
-            self.releaseMouse()
-        except (RuntimeError, AttributeError):
-            pass
-        self.unsetCursor()
         self._save_geometry()
 
     def resizeEvent(self, event):
-        """窗口大小变化时同步保存（含原生/手动缩放）。"""
+        """窗口大小变化：保存几何 + 把缩放把手钉在右下角。"""
         super().resizeEvent(event)
+        if self.size_grip is not None:
+            self.size_grip.move(max(0, self.width() - 16), max(0, self.height() - 16))
+            self.size_grip.raise_()
         if self.isVisible():
             self._save_geometry()
 
