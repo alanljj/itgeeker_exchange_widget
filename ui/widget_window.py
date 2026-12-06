@@ -496,10 +496,7 @@ class WidgetWindow(QWidget):
             pos = self.mapFromGlobal(event.globalPosition().toPoint())
             edge = self._edge_at(pos)
             if edge:
-                # 边缘/角落 → 缩放
-                self._resize_edge = edge
-                self._resize_start_pos = event.globalPosition().toPoint()
-                self._resize_start_geom = self.geometry()
+                self._begin_resize(edge, event.globalPosition().toPoint())
                 event.accept()
                 return
             # 否则 → 拖动移动窗口
@@ -510,6 +507,26 @@ class WidgetWindow(QWidget):
         elif event.button() == Qt.MouseButton.RightButton:
             self._apply_context_menu_style()
             self.context_menu.exec(event.globalPosition().toPoint())
+
+    def _begin_resize(self, edge: int, global_pos: QPoint):
+        """开始缩放：优先 Qt 原生 startSystemResize，不支持则手动 + 抓取鼠标。"""
+        # 优先原生（Windows/macOS 系统级缩放，最稳）；原生接管后不再手动，且 resizeEvent 会存几何
+        window = self.windowHandle()
+        if window is not None and hasattr(window, "startSystemResize"):
+            try:
+                if window.startSystemResize(Qt.Edge(edge)):
+                    return
+            except (AttributeError, RuntimeError, TypeError, ValueError):
+                pass
+
+        # 手动缩放兜底
+        self._resize_edge = edge
+        self._resize_start_pos = global_pos
+        self._resize_start_geom = self.geometry()
+        try:
+            self.grabMouse()
+        except (RuntimeError, AttributeError):
+            pass
 
     def mouseMoveEvent(self, event: QMouseEvent):
         if self._resize_edge and (event.buttons() & Qt.MouseButton.LeftButton):
@@ -526,11 +543,24 @@ class WidgetWindow(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         if self._resize_edge:
-            self._resize_edge = 0
-            self._save_geometry()
-            self.unsetCursor()
+            self._end_resize()
             return
         self._save_geometry()
+
+    def _end_resize(self):
+        self._resize_edge = 0
+        try:
+            self.releaseMouse()
+        except (RuntimeError, AttributeError):
+            pass
+        self.unsetCursor()
+        self._save_geometry()
+
+    def resizeEvent(self, event):
+        """窗口大小变化时同步保存（含原生/手动缩放）。"""
+        super().resizeEvent(event)
+        if self.isVisible():
+            self._save_geometry()
 
     def closeEvent(self, event):
         # 正常关闭时只停计时器；位置保存由 mouseReleaseEvent/_toggle_on_top 负责
