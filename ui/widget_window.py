@@ -94,7 +94,7 @@ class WidgetWindow(QWidget):
         self._connect_screen_signals()
         self._install_display_filter()
         self.setMouseTracking(True)
-        self.setMinimumSize(120, 80)
+        self.setMinimumSize(self.MIN_WINDOW_WIDTH, self.MIN_WINDOW_HEIGHT)
 
     def _init_ui(self):
         self.setWindowFlags(
@@ -329,6 +329,8 @@ class WidgetWindow(QWidget):
             w, h = 260, 150
         if w <= 0: w = 260
         if h <= 0: h = 150
+        w = max(self.MIN_WINDOW_WIDTH, w)
+        h = max(self.MIN_WINDOW_HEIGHT, h)
 
         if saved.get("relX") is not None and saved.get("relY") is not None:
             try:
@@ -403,7 +405,9 @@ class WidgetWindow(QWidget):
         else:
             avail = self.geometry(); screen_name = ""; screen_serial = ""; screen_key_str = ""; ratio = 1.0
 
-        gx = self.x(); gy = self.y(); w = max(1, self.width()); h = max(1, self.height())
+        gx = self.x(); gy = self.y()
+        w = max(self.MIN_WINDOW_WIDTH, int(self.width()))
+        h = max(self.MIN_WINDOW_HEIGHT, int(self.height()))
         avail_w = max(1, avail.width()); avail_h = max(1, avail.height())
 
         # 保存“相对比例坐标”，而非绝对像素；并记录硬件唯一标识 + 当前工作区
@@ -572,6 +576,8 @@ class WidgetWindow(QWidget):
 
     # ── 窗口贴边吸附 + 防止拖出所有屏幕边界 ──────────────────
     SNAP_MARGIN = 8  # 贴边吸附阈值(px)
+    MIN_WINDOW_WIDTH = 120
+    MIN_WINDOW_HEIGHT = 80
 
     def _screens_bounds(self, work_area: bool = True) -> QRect:
         """所有屏幕边界（合并工作区/屏幕矩形为外包框）。"""
@@ -663,8 +669,13 @@ class WidgetWindow(QWidget):
         self._save_geometry()
 
     def resizeEvent(self, event):
-        """窗口大小变化：保存几何 + 把缩放把手钉在右下角。"""
+        """窗口大小变化：保存几何 + 把缩放把手钉在右下角；禁止缩到不可见的极小尺寸。"""
         super().resizeEvent(event)
+        if self.isVisible() and not self._restoring:
+            cur_w = self.width(); cur_h = self.height()
+            if cur_w < self.MIN_WINDOW_WIDTH or cur_h < self.MIN_WINDOW_HEIGHT:
+                self.resize(max(self.MIN_WINDOW_WIDTH, cur_w), max(self.MIN_WINDOW_HEIGHT, cur_h))
+                return
         if self.size_grip is not None:
             self.size_grip.move(max(0, self.width() - 16), max(0, self.height() - 16))
             self.size_grip.raise_()
