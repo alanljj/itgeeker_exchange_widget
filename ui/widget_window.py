@@ -576,8 +576,8 @@ class WidgetWindow(QWidget):
 
     # ── 窗口贴边吸附 + 防止拖出所有屏幕边界 ──────────────────
     SNAP_MARGIN = 8  # 贴边吸附阈值(px)
-    MIN_WINDOW_WIDTH = 120
-    MIN_WINDOW_HEIGHT = 80
+    MIN_WINDOW_WIDTH = 320
+    MIN_WINDOW_HEIGHT = 160
 
     def _screens_bounds(self, work_area: bool = True) -> QRect:
         """所有屏幕边界（合并工作区/屏幕矩形为外包框）。"""
