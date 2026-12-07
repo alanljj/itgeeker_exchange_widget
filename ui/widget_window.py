@@ -322,8 +322,13 @@ class WidgetWindow(QWidget):
         else:
             avail = self.geometry()
 
-        w = int(saved.get("w", 260) or 260)
-        h = int(saved.get("h", 150) or 150)
+        try:
+            w = int(saved.get("w", 260) or 260)
+            h = int(saved.get("h", 150) or 150)
+        except (TypeError, ValueError):
+            w, h = 260, 150
+        if w <= 0: w = 260
+        if h <= 0: h = 150
 
         if saved.get("relX") is not None and saved.get("relY") is not None:
             try:
@@ -337,6 +342,13 @@ class WidgetWindow(QWidget):
             # 旧数据回退：绝对像素
             x = saved.get("x", avail.x())
             y = saved.get("y", avail.y())
+            try:
+                x = float(x); y = float(y)
+            except (TypeError, ValueError):
+                x = avail.x(); y = avail.y()
+
+        # 防止恢复到所有屏幕外：贴边吸附 + 边界钳制；窗口过大时贴左/上
+        x, y = self._constrained_position(int(round(x)), int(round(y)), w, h)
 
         # 原生 API 定位，绕过系统边界自动吸附/钳制（不走 SetBounds 类钳制）
         # 恢复期间不回写几何，避免跨屏 DPI 瞬间被 re-save 成错误屏幕
